@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>學習便利貼留言牆</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts (Nunito 圓體 + Noto Sans TC + Klee One 手寫字體) -->
+    <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@400;600&family=Nunito:wght@400;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- 引入 Phosphor Icons 替換圖示 -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        // 使用 Nunito 英文圓體搭配 Noto Sans 中文
+                        sans: ['"Nunito"', '"Noto Sans TC"', 'sans-serif'],
+                        handwriting: ['"Klee One"', 'cursive'],
+                    },
+                    colors: {
+                        playful: {
+                            text: '#334155', // 中性的深石板灰
+                            bg: '#F8FAFC',   // 清爽的極淺灰藍底色
+                            primary: '#0EA5E9', // 活力天空藍
+                            primaryHover: '#0284C7',
+                            secondary: '#E0F2FE' // 淺藍色背景點綴
+                        },
+                        note: {
+                            yellow: '#FEF08A',
+                            pink: '#FBCFE8',
+                            blue: '#BAE6FD', 
+                            green: '#BBF7D0', 
+                            orange: '#FFEDD5'
+                        }
+                    },
+                    boxShadow: {
+                        'playful': '0 8px 30px rgba(0,0,0,0.06)',
+                        'playful-hover': '0 15px 35px rgba(14,165,233,0.2)', // 藍色系的光暈
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            /* 清爽灰藍底 + 柔和灰藍點點背景 */
+            background-color: #F8FAFC;
+            background-image: radial-gradient(#CBD5E1 3px, transparent 3px);
+            background-size: 36px 36px;
+        }
+        
+        /* 便利貼的陰影與童趣彈跳動畫 */
+        .sticky-note {
+            box-shadow: 3px 5px 10px rgba(51, 65, 85, 0.08), inset 0 0 20px rgba(255,255,255,0.4);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease;
+        }
+        .sticky-note:hover {
+            box-shadow: 5px 15px 25px rgba(51, 65, 85, 0.15), inset 0 0 20px rgba(255,255,255,0.6);
+            transform: scale(1.05) rotate(0deg) !important; /* 放大並轉正，充滿活力 */
+            z-index: 10;
+        }
+
+        /* 膠帶的樣式 */
+        .washi-tape {
+            background-color: rgba(255, 255, 255, 0.5);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            backdrop-filter: blur(2px);
+        }
+
+        /* 隱藏捲軸但可捲動 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen relative font-sans text-playful-text flex flex-col selection:bg-playful-primary selection:text-white">
+
+    <!-- 頂部導覽列 (漂浮膠囊狀) -->
+    <header class="bg-white/90 backdrop-blur-md shadow-playful border-2 border-white rounded-full sticky top-4 z-40 px-6 py-3 mx-4 md:mx-10 flex justify-between items-center transition-all">
+        <h1 class="text-2xl font-black flex items-center gap-2 text-playful-text tracking-wide">
+            <i class="ph-fill ph-book-open text-playful-primary text-3xl animate-pulse"></i>
+            學習便利貼
+        </h1>
+        
+        <div class="flex items-center gap-3">
+            <!-- QR Code 按鈕 -->
+            <button onclick="openQRModal()" class="flex items-center gap-2 bg-playful-secondary text-playful-primary hover:bg-playful-primary hover:text-white px-4 py-2 rounded-full font-bold transition-colors border border-white">
+                <i class="ph-bold ph-qr-code text-xl"></i>
+                <span class="hidden sm:inline">手機掃描</span>
+            </button>
+
+            <!-- 管理者模式開關 -->
+            <div class="flex items-center gap-2 bg-slate-50 px-4 py-2 rounded-full border border-slate-100">
+                <span class="text-sm font-bold text-slate-400 hidden sm:inline">站長模式</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <!-- 改為受控的 Checkbox，透過 JavaScript 來驗證後才打勾 -->
+                    <input type="checkbox" id="adminToggle" class="sr-only peer" onclick="toggleAdminMode(event)">
+                    <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-playful-primary"></div>
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <!-- 留言牆主體 -->
+    <main class="flex-1 p-6 md:p-10 w-full max-w-7xl mx-auto mt-4">
+        
+        <!-- 頂部歡迎與操作提示橫幅 -->
+        <div class="bg-gradient-to-r from-playful-secondary to-white border-4 border-white text-playful-text px-6 py-5 rounded-3xl mb-10 flex items-center gap-4 shadow-playful backdrop-blur-sm transform hover:-translate-y-1 transition-transform">
+            <div class="w-12 h-12 rounded-full bg-white text-playful-primary flex flex-shrink-0 items-center justify-center shadow-sm">
+                <i class="ph-fill ph-student text-3xl"></i>
+            </div>
+            <p class="font-bold text-lg">
+                歡迎來到學習便利貼牆！點擊右下角的 
+                <span class="bg-playful-primary text-white inline-flex items-center justify-center w-7 h-7 rounded-full mx-1 shadow-sm transform rotate-12"><i class="ph-bold ph-plus text-sm"></i></span> 
+                號，寫下你的學習心得與重點吧！📚
+            </p>
+        </div>
+
+        <!-- 便利貼網格容器 -->
+        <div id="notesContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-8 items-start pb-20">
+            <!-- JavaScript 會動態將便利貼渲染在這裡 -->
+        </div>
+        
+        <!-- 空狀態顯示 -->
+        <div id="emptyState" class="hidden flex-col items-center justify-center h-64 text-slate-300 mt-20">
+            <i class="ph-fill ph-books text-7xl mb-4 opacity-50 animate-bounce"></i>
+            <p class="text-xl font-bold">空空如也～快來當第一個發佈筆記的人！</p>
+        </div>
+    </main>
+
+    <!-- 懸浮新增按鈕 -->
+    <button onclick="openModal()" class="fixed bottom-10 right-10 bg-playful-primary hover:bg-playful-primaryHover text-white rounded-full w-20 h-20 flex items-center justify-center shadow-playful hover:shadow-playful-hover transition-all transform hover:-translate-y-2 z-30 group border-4 border-white">
+        <i class="ph-bold ph-plus text-4xl group-hover:rotate-90 transition-transform duration-300"></i>
+    </button>
+
+    <!-- 新增便利貼彈出視窗 (Modal) -->
+    <div id="noteModal" class="fixed inset-0 bg-playful-text/20 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden transform scale-95 transition-transform duration-300 border-4 border-white" id="modalContent">
+            
+            <div class="px-8 py-5 flex justify-between items-center bg-playful-secondary/50">
+                <h3 class="text-xl font-black text-playful-text flex items-center gap-2">
+                    <i class="ph-fill ph-pencil-simple text-playful-primary"></i> 寫張便利貼
+                </h3>
+                <button onclick="closeModal()" class="text-playful-text/50 hover:text-playful-primary hover:rotate-90 transition-all bg-white rounded-full p-1 shadow-sm">
+                    <i class="ph-bold ph-x text-xl"></i>
+                </button>
+            </div>
+
+            <form id="noteForm" onsubmit="submitNote(event)" class="p-8 space-y-6">
+                <!-- 選擇顏色 -->
+                <div>
+                    <label class="block text-base font-bold text-playful-text mb-3">挑選一張喜歡的色紙 🎨</label>
+                    <div class="flex gap-4">
+                        <label class="cursor-pointer group">
+                            <input type="radio" name="color" value="bg-note-yellow" class="peer sr-only" checked>
+                            <div class="w-10 h-10 rounded-2xl bg-note-yellow border-2 border-transparent peer-checked:border-playful-primary peer-checked:scale-110 transition-all shadow-sm group-hover:-translate-y-1"></div>
+                        </label>
+                        <label class="cursor-pointer group">
+                            <input type="radio" name="color" value="bg-note-blue" class="peer sr-only">
+                            <div class="w-10 h-10 rounded-2xl bg-note-blue border-2 border-transparent peer-checked:border-playful-primary peer-checked:scale-110 transition-all shadow-sm group-hover:-translate-y-1"></div>
+                        </label>
+                        <label class="cursor-pointer group">
+                            <input type="radio" name="color" value="bg-note-green" class="peer sr-only">
+                            <div class="w-10 h-10 rounded-2xl bg-note-green border-2 border-transparent peer-checked:border-playful-primary peer-checked:scale-110 transition-all shadow-sm group-hover:-translate-y-1"></div>
+                        </label>
+                        <label class="cursor-pointer group">
+                            <input type="radio" name="color" value="bg-note-orange" class="peer sr-only">
+                            <div class="w-10 h-10 rounded-2xl bg-note-orange border-2 border-transparent peer-checked:border-playful-primary peer-checked:scale-110 transition-all shadow-sm group-hover:-translate-y-1"></div>
+                        </label>
+                        <label class="cursor-pointer group">
+                            <input type="radio" name="color" value="bg-note-pink" class="peer sr-only">
+                            <div class="w-10 h-10 rounded-2xl bg-note-pink border-2 border-transparent peer-checked:border-playful-primary peer-checked:scale-110 transition-all shadow-sm group-hover:-translate-y-1"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 使用者名稱 -->
+                <div>
+                    <label for="username" class="block text-base font-bold text-playful-text mb-2">你的名字是？</label>
+                    <input type="text" id="username" required placeholder="例如：學習達人" maxlength="20"
+                        class="w-full px-5 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:ring-4 focus:ring-playful-secondary focus:border-playful-primary focus:bg-white outline-none transition-all font-bold text-playful-text placeholder-slate-300">
+                </div>
+
+                <!-- 留言內容 -->
+                <div>
+                    <label for="content" class="block text-base font-bold text-playful-text mb-2">想分享什麼呢？</label>
+                    <textarea id="content" required placeholder="寫下你的重點筆記吧！" rows="4" maxlength="150"
+                        class="w-full px-5 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:ring-4 focus:ring-playful-secondary focus:border-playful-primary focus:bg-white outline-none transition-all resize-none font-handwriting text-lg text-playful-text placeholder-slate-300"></textarea>
+                    <div class="text-right text-sm font-bold text-slate-300 mt-2"><span id="charCount">0</span> / 150</div>
+                </div>
+
+                <!-- 按鈕區 -->
+                <div class="pt-2 flex justify-end gap-3">
+                    <button type="button" onclick="closeModal()" class="px-6 py-3 font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-colors">
+                        下次再寫
+                    </button>
+                    <button type="submit" class="px-6 py-3 font-bold text-white bg-playful-primary hover:bg-playful-primaryHover rounded-2xl transition-all shadow-md hover:shadow-lg transform hover:-translate-y-1 flex items-center gap-2">
+                        <i class="ph-bold ph-paper-plane-tilt"></i> 貼上牆壁！
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- QR Code 彈出視窗 -->
+    <div id="qrModal" class="fixed inset-0 bg-playful-text/20 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden transform scale-95 transition-transform duration-300 flex flex-col items-center p-8 relative border-4 border-white" id="qrModalContent">
+            <button onclick="closeQRModal()" class="absolute top-5 right-5 text-playful-text/40 hover:text-playful-primary bg-slate-50 rounded-full p-2 transition-colors">
+                <i class="ph-bold ph-x text-xl"></i>
+            </button>
+            
+            <div class="w-20 h-20 bg-playful-secondary text-playful-primary rounded-full flex items-center justify-center mb-5 border-4 border-white shadow-sm">
+                <i class="ph-fill ph-device-mobile-camera text-4xl transform -rotate-12"></i>
+            </div>
+            <h3 class="text-2xl font-black text-playful-text mb-2">手機掃一下！</h3>
+            <p class="text-base font-bold text-slate-400 text-center mb-6 leading-relaxed">用手機或平板掃描 QR Code<br>就可以在手機上寫筆記留言囉！</p>
+            
+            <div class="bg-white p-3 rounded-3xl shadow-playful border-2 border-slate-100 mb-2">
+                <img id="qrcodeImage" src="" alt="QR Code" class="w-48 h-48 object-contain rounded-xl">
+            </div>
+        </div>
+    </div>
+
+    <!-- 站長密碼驗證視窗 -->
+    <div id="passwordModal" class="fixed inset-0 bg-playful-text/20 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden transform scale-95 transition-transform duration-300 p-8 relative border-4 border-white" id="passwordModalContent">
+            <button onclick="closePasswordModal()" class="absolute top-5 right-5 text-playful-text/40 hover:text-playful-primary bg-slate-50 rounded-full p-2 transition-colors">
+                <i class="ph-bold ph-x text-xl"></i>
+            </button>
+            <div class="flex flex-col items-center text-center">
+                <div class="w-20 h-20 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mb-5 shadow-sm border-4 border-white">
+                    <i class="ph-fill ph-lock-key text-4xl"></i>
+                </div>
+                <h3 class="text-2xl font-black text-playful-text mb-2">請輸入站長密碼</h3>
+                <p class="text-sm font-bold text-slate-400 mb-6">輸入正確密碼以啟用管理員權限。</p>
+                
+                <input type="password" id="adminPassword" onkeypress="if(event.key === 'Enter') verifyAdminPassword()" 
+                    class="w-full px-5 py-3 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:ring-4 focus:ring-playful-secondary focus:border-playful-primary focus:bg-white outline-none transition-all font-bold text-playful-text mb-2 text-center" 
+                    placeholder="密碼">
+                    
+                <p id="passwordError" class="text-red-500 font-bold text-sm mb-6 hidden">密碼錯誤，請重新輸入！</p>
+                
+                <button onclick="verifyAdminPassword()" class="w-full py-3 font-bold text-white bg-playful-primary hover:bg-playful-primaryHover rounded-2xl transition-all shadow-md hover:shadow-lg transform hover:-translate-y-1">
+                    解鎖權限
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 刪除確認彈出視窗 -->
+    <div id="deleteModal" class="fixed inset-0 bg-playful-text/20 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden transform scale-95 transition-transform duration-300 p-8 relative border-4 border-white" id="deleteModalContent">
+            <div class="flex flex-col items-center text-center">
+                <div class="w-20 h-20 bg-red-50 text-red-400 rounded-full flex items-center justify-center mb-5 shadow-sm border-4 border-white">
+                    <i class="ph-fill ph-trash text-4xl animate-pulse"></i>
+                </div>
+                <h3 class="text-2xl font-black text-playful-text mb-3">要撕下這張嗎？</h3>
+                <p class="text-base font-bold text-slate-400 mb-8">撕下來之後就找不回來囉！<br>確定要丟進垃圾桶嗎？</p>
+                <div class="flex gap-4 w-full">
+                    <button onclick="closeDeleteModal()" class="flex-1 py-3 font-bold text-slate-500 bg-slate-100 hover:bg-slate-200 rounded-2xl transition-colors">不捨得</button>
+                    <button onclick="confirmDelete()" class="flex-1 py-3 font-bold text-white bg-red-400 hover:bg-red-500 rounded-2xl transition-all shadow-md hover:shadow-lg transform hover:-translate-y-1">確定撕掉</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript 邏輯 (改為 Module 以支援 Firebase) -->
+    <script type="module">
+        // 匯入 Firebase 核心與服務
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // ⚠️ 若要在您自己的 GitHub Pages 使用跨裝置同步，
+        // 請至 Firebase 建立專案，並將下方 null 替換為您的 Config 物件！
+        // 範例： const myCustomFirebaseConfig = { apiKey: "xxx", authDomain: "xxx", ... };
+        // ==========================================
+        const myCustomFirebaseConfig = null; 
+
+        // -- 環境變數設定 (判斷是否在 AI 預覽環境或自訂環境) --
+        const canvasFirebaseStr = typeof __firebase_config !== 'undefined' ? __firebase_config : 'null';
+        let configToUse = null;
+
+        if (myCustomFirebaseConfig) {
+            configToUse = myCustomFirebaseConfig;
+        } else if (canvasFirebaseStr !== 'null') {
+            configToUse = JSON.parse(canvasFirebaseStr);
+        }
+
+        let app, auth, db, appId;
+        let useFirebase = false;
+
+        if (configToUse && configToUse.apiKey) {
+            useFirebase = true;
+            app = initializeApp(configToUse);
+            auth = getAuth(app);
+            db = getFirestore(app);
+            appId = typeof __app_id !== 'undefined' ? __app_id : 'my-github-sticky-wall';
+        } else {
+            console.warn("未偵測到 Firebase Config，系統已切換為「單機瀏覽器儲存模式」。跨裝置同步功能需要設定 Firebase 才能運作。");
+        }
+
+        // --- 狀態管理 ---
+        let notes = [];
+        let isAdmin = false;
+        let user = null; // Firebase User
+        let currentUserId = localStorage.getItem('currentUserId');
+        
+        if (!currentUserId) {
+            currentUserId = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            localStorage.setItem('currentUserId', currentUserId);
+        }
+
+        // 初始化
+        async function init() {
+            // 將原本寫在 HTML 中的 onclick 函式掛載到 window，這樣 Module 裡面才能被呼叫到
+            window.openModal = openModal;
+            window.closeModal = closeModal;
+            window.submitNote = submitNote;
+            window.likeNote = likeNote;
+            window.deleteNote = deleteNote;
+            window.closeDeleteModal = closeDeleteModal;
+            window.confirmDelete = confirmDelete;
+            window.openQRModal = openQRModal;
+            window.closeQRModal = closeQRModal;
+            window.toggleAdminMode = toggleAdminMode;
+            window.verifyAdminPassword = verifyAdminPassword;
+            window.closePasswordModal = closePasswordModal;
+
+            if (useFirebase) {
+                await initAuth();
+                onAuthStateChanged(auth, (authUser) => {
+                    user = authUser;
+                    if (user) {
+                        setupRealtimeSync(); // 登入成功後開始同步資料
+                    }
+                });
+            } else {
+                // 如果沒有 Firebase (例如未設定的 GitHub Pages)，使用原本的 LocalStorage
+                loadLocalNotes();
+            }
+            
+            document.getElementById('content').addEventListener('input', function(e) {
+                document.getElementById('charCount').textContent = e.target.value.length;
+            });
+        }
+
+        // Firebase 匿名或自訂登入
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("驗證錯誤:", error);
+            }
+        }
+
+        // 雲端即時同步監聽
+        let unsubscribeSnapshot = null;
+        function setupRealtimeSync() {
+            if (!user) return;
+            const notesCollection = collection(db, 'artifacts', appId, 'public', 'data', 'notes');
+
+            if (unsubscribeSnapshot) unsubscribeSnapshot();
+
+            unsubscribeSnapshot = onSnapshot(notesCollection, (snapshot) => {
+                const fetchedNotes = [];
+                snapshot.forEach((doc) => {
+                    fetchedNotes.push(doc.data());
+                });
+                
+                // 依照建立時間排序 (舊到新)
+                notes = fetchedNotes.sort((a, b) => a.id - b.id);
+                renderNotes();
+            }, (error) => {
+                console.error("即時同步錯誤:", error);
+            });
+        }
+
+        // 單機版載入邏輯
+        function loadLocalNotes() {
+            const savedNotes = localStorage.getItem('stickyNotes');
+            if (savedNotes) {
+                notes = JSON.parse(savedNotes);
+                notes.forEach(note => {
+                    if (!note.likedBy) note.likedBy = [];
+                    if (note.baseLikes === undefined) note.baseLikes = note.likes || 0;
+                });
+            } else {
+                notes = [
+                    { id: Date.now(), author: "小助手", content: "哈囉！這裡是一個充滿知識的學習便利貼牆 📚\n大家快來分享筆記與心得吧！", color: "bg-note-blue", baseLikes: 99, likedBy: [], rotation: getRandomRotation() },
+                    { id: Date.now() + 1, author: "學霸", content: "今天的數學重點公式都記下來了！\n點擊右下角的加號也來寫一張吧！", color: "bg-note-yellow", baseLikes: 42, likedBy: [], rotation: getRandomRotation() }
+                ];
+                saveLocalNotes();
+            }
+            renderNotes();
+        }
+
+        function saveLocalNotes() {
+            localStorage.setItem('stickyNotes', JSON.stringify(notes));
+        }
+
+        function getRandomRotation() {
+            return Math.floor(Math.random() * 9) - 4; // -4deg 到 4deg
+        }
+
+        function renderNotes() {
+            const container = document.getElementById('notesContainer');
+            const emptyState = document.getElementById('emptyState');
+            
+            container.innerHTML = ''; 
+
+            if (notes.length === 0) {
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+            } else {
+                emptyState.classList.add('hidden');
+                emptyState.classList.remove('flex');
+
+                const displayNotes = [...notes].reverse();
+
+                displayNotes.forEach(note => {
+                    const deleteBtnDisplay = isAdmin ? 'block' : 'hidden';
+                    const hasLiked = note.likedBy && note.likedBy.includes(currentUserId);
+                    const totalLikes = (note.baseLikes || 0) + (note.likedBy ? note.likedBy.length : 0);
+                    
+                    const heartClass = hasLiked 
+                        ? 'ph-fill text-playful-primary scale-110' 
+                        : 'ph-bold text-slate-300 hover:text-playful-primary hover:scale-110';
+
+                    const noteHTML = `
+                        <div class="sticky-note relative p-6 pb-14 rounded-3xl ${note.color} break-words flex flex-col min-h-[200px] border-2 border-white/50" 
+                             style="transform: rotate(${note.rotation}deg);">
+                            
+                            <div class="absolute -top-3 left-1/2 transform -translate-x-1/2 w-20 h-7 washi-tape rounded-md -rotate-2 flex justify-center items-center">
+                                <div class="w-full h-full opacity-30 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjQiPjxyZWN0IHdpZHRoPSI0IiBoZWlnaHQ9IjQiIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC41Ii8+PC9zdmc+')]"></div>
+                            </div>
+
+                            <button onclick="deleteNote(${note.id})" class="absolute top-3 right-3 text-playful-text/20 hover:text-red-400 hover:rotate-90 transition-all bg-white/50 hover:bg-white rounded-full p-1 shadow-sm ${deleteBtnDisplay}" title="撕下便利貼">
+                                <i class="ph-bold ph-x text-lg"></i>
+                            </button>
+
+                            <div class="flex-1 mt-4 mb-4">
+                                <p class="text-playful-text font-handwriting text-xl leading-relaxed whitespace-pre-wrap font-bold">${escapeHTML(note.content)}</p>
+                            </div>
+
+                            <div class="absolute bottom-4 left-5 right-5 flex justify-between items-end border-t-2 border-playful-text/5 pt-3">
+                                <div class="text-sm font-black text-playful-text/50">
+                                    <i class="ph-fill ph-user inline-block mr-1"></i>${escapeHTML(note.author)}
+                                </div>
+                                <button onclick="likeNote(${note.id})" class="flex items-center gap-1.5 transition-all group active:scale-95 bg-white/40 px-2 py-1 rounded-full">
+                                    <span class="text-sm font-black ${hasLiked ? 'text-playful-primary' : 'text-slate-400'}">${totalLikes}</span>
+                                    <i class="${heartClass} ph-heart text-2xl transition-all"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    container.insertAdjacentHTML('beforeend', noteHTML);
+                });
+            }
+        }
+
+        async function submitNote(event) {
+            event.preventDefault();
+            
+            const author = document.getElementById('username').value.trim();
+            const content = document.getElementById('content').value.trim();
+            const color = document.querySelector('input[name="color"]:checked').value;
+
+            if (!author || !content) return;
+
+            const newNote = {
+                id: Date.now(),
+                author: author,
+                content: content,
+                color: color,
+                baseLikes: 0,
+                likedBy: [],
+                rotation: getRandomRotation()
+            };
+
+            if (useFirebase && user) {
+                // 儲存至雲端 (不需要手動 push，因為 onSnapshot 會自動更新畫面)
+                const noteRef = doc(db, 'artifacts', appId, 'public', 'data', 'notes', newNote.id.toString());
+                await setDoc(noteRef, newNote);
+            } else {
+                notes.push(newNote);
+                saveLocalNotes();
+                renderNotes();
+            }
+            
+            closeModal();
+        }
+
+        async function likeNote(id) {
+            const noteIndex = notes.findIndex(n => n.id === id);
+            if (noteIndex !== -1) {
+                // 拷貝一份資料以修改
+                const note = { ...notes[noteIndex] };
+                if (!note.likedBy) note.likedBy = [];
+
+                const userIndex = note.likedBy.indexOf(currentUserId);
+                if (userIndex === -1) {
+                    note.likedBy.push(currentUserId);
+                } else {
+                    note.likedBy.splice(userIndex, 1);
+                }
+                
+                if (useFirebase && user) {
+                    const noteRef = doc(db, 'artifacts', appId, 'public', 'data', 'notes', note.id.toString());
+                    await setDoc(noteRef, note);
+                } else {
+                    notes[noteIndex] = note;
+                    saveLocalNotes();
+                    renderNotes(); 
+                }
+            }
+        }
+
+        let noteToDelete = null;
+
+        function deleteNote(id) {
+            noteToDelete = id;
+            const delModal = document.getElementById('deleteModal');
+            const delModalContent = document.getElementById('deleteModalContent');
+            
+            delModal.classList.remove('hidden');
+            setTimeout(() => {
+                delModal.classList.remove('opacity-0');
+                delModalContent.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeDeleteModal() {
+            const delModal = document.getElementById('deleteModal');
+            const delModalContent = document.getElementById('deleteModalContent');
+            
+            delModal.classList.add('opacity-0');
+            delModalContent.classList.add('scale-95');
+            setTimeout(() => {
+                delModal.classList.add('hidden');
+                noteToDelete = null;
+            }, 300);
+        }
+
+        async function confirmDelete() {
+            if (noteToDelete !== null) {
+                if (useFirebase && user) {
+                    const noteRef = doc(db, 'artifacts', appId, 'public', 'data', 'notes', noteToDelete.toString());
+                    await deleteDoc(noteRef);
+                } else {
+                    notes = notes.filter(n => n.id !== noteToDelete);
+                    saveLocalNotes();
+                    renderNotes();
+                }
+                closeDeleteModal();
+            }
+        }
+
+        // =======================
+        // 管理員密碼驗證邏輯
+        // =======================
+        function toggleAdminMode(event) {
+            const toggle = document.getElementById('adminToggle');
+            
+            if (toggle.checked) {
+                // 若要開啟，先阻擋預設勾選行為，跳出密碼框
+                event.preventDefault(); 
+                
+                document.getElementById('adminPassword').value = '';
+                document.getElementById('passwordError').classList.add('hidden');
+                
+                const pwdModal = document.getElementById('passwordModal');
+                const pwdModalContent = document.getElementById('passwordModalContent');
+                
+                pwdModal.classList.remove('hidden');
+                setTimeout(() => {
+                    pwdModal.classList.remove('opacity-0');
+                    pwdModalContent.classList.remove('scale-95');
+                    document.getElementById('adminPassword').focus();
+                }, 10);
+            } else {
+                // 關閉站長模式
+                isAdmin = false;
+                renderNotes();
+            }
+        }
+
+        function closePasswordModal() {
+            const pwdModal = document.getElementById('passwordModal');
+            const pwdModalContent = document.getElementById('passwordModalContent');
+            
+            pwdModal.classList.add('opacity-0');
+            pwdModalContent.classList.add('scale-95');
+            setTimeout(() => {
+                pwdModal.classList.add('hidden');
+            }, 300);
+        }
+
+        function verifyAdminPassword() {
+            const pwdInput = document.getElementById('adminPassword').value;
+            
+            if (pwdInput === 'admin') { // 密碼設定為 admin
+                isAdmin = true;
+                // 驗證成功，手動將開關打勾
+                document.getElementById('adminToggle').checked = true;
+                renderNotes();
+                closePasswordModal();
+            } else {
+                // 密碼錯誤
+                document.getElementById('passwordError').classList.remove('hidden');
+            }
+        }
+
+        // =======================
+        // 一般 UI Modal 邏輯
+        // =======================
+        const modal = document.getElementById('noteModal');
+        const modalContent = document.getElementById('modalContent');
+        const form = document.getElementById('noteForm');
+
+        function openModal() {
+            form.reset(); 
+            document.getElementById('charCount').textContent = '0';
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modalContent.classList.remove('scale-95');
+            }, 10);
+            document.getElementById('username').focus();
+        }
+
+        function closeModal() {
+            modal.classList.add('opacity-0');
+            modalContent.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        modal.addEventListener('click', function(e) {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+
+        // --- QR Code Modal 控制 ---
+        const qrModal = document.getElementById('qrModal');
+        const qrModalContent = document.getElementById('qrModalContent');
+
+        function openQRModal() {
+            const currentUrl = window.location.href;
+            document.getElementById('qrcodeImage').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(currentUrl)}&color=0EA5E9&bgcolor=ffffff`;
+
+            qrModal.classList.remove('hidden');
+            setTimeout(() => {
+                qrModal.classList.remove('opacity-0');
+                qrModalContent.classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeQRModal() {
+            qrModal.classList.add('opacity-0');
+            qrModalContent.classList.add('scale-95');
+            setTimeout(() => {
+                qrModal.classList.add('hidden');
+            }, 300);
+        }
+
+        qrModal.addEventListener('click', function(e) {
+            if (e.target === qrModal) {
+                closeQRModal();
+            }
+        });
+
+        document.getElementById('deleteModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeDeleteModal();
+            }
+        });
+        
+        document.getElementById('passwordModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closePasswordModal();
+            }
+        });
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag] || tag)
+            );
+        }
+
+        // 啟動系統
+        window.onload = init;
+
+    </script>
+</body>
+</html>
